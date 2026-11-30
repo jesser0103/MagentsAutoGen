@@ -1,4 +1,4 @@
-choco install minikube -y --no-progress"""FastAPI service wrapping the MagentAutoGen WorkflowOrchestrator."""
+"""FastAPI service wrapping the MagentAutoGen WorkflowOrchestrator."""
 
 from __future__ import annotations
 
