@@ -151,7 +151,13 @@ class DockerSandboxRunner:
 
         with tempfile.TemporaryDirectory(prefix="magent-sandbox-") as directory:
             workspace = Path(directory)
-            (workspace / filename.name).write_text(artifact.content, encoding="utf-8")
+            artifact_path = workspace / filename.name
+            artifact_path.write_text(artifact.content, encoding="utf-8")
+            # The sandbox runs as UID 65534, which cannot traverse tempfile's
+            # default 0700 directory. Permit traversal and artifact reads while
+            # keeping the bind mount and artifact itself read-only.
+            workspace.chmod(0o711)
+            artifact_path.chmod(0o444)
             command = self._command(docker, workspace, artifact)
             try:
                 result = retry_sync(
