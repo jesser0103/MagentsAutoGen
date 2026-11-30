@@ -1,6 +1,6 @@
 """Post-generation Terraform tag checker (MA-402).
 
-After Bandit/tfsec/Checkov scan, this module adds an additional local
+After Bandit/Trivy/Checkov scan, this module adds an additional local
 check that verifies every Azure ``resource`` block in a generated
 Terraform artifact carries the three mandatory tags
 (``environment``, ``owner``, ``cost_center``).

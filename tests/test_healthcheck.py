@@ -11,8 +11,8 @@ class LocalValidationHealthCheckTests(unittest.TestCase):
         self.assertIn("ready", result.message.lower())
 
     def test_reports_missing_tools_without_contacting_azure(self) -> None:
-        result = check_local_validation(lambda tool: None if tool == "tfsec" else tool)
+        result = check_local_validation(lambda tool: None if tool == "trivy" else tool)
 
         self.assertFalse(result.connected)
-        self.assertIn("tfsec", result.message)
-        self.assertEqual(LOCAL_VALIDATION_TOOLS, ("bandit", "tfsec", "checkov", "docker"))
+        self.assertIn("trivy", result.message)
+        self.assertEqual(LOCAL_VALIDATION_TOOLS, ("bandit", "trivy", "checkov", "docker"))

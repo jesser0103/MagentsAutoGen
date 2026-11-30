@@ -44,7 +44,7 @@ def _run_command(command: Sequence[str], timeout: float) -> subprocess.Completed
 
 @dataclass
 class CliSecurityScanner:
-    """Execute Bandit, tfsec, and Checkov without running generated code."""
+    """Execute Bandit, Trivy, and Checkov without running generated code."""
 
     timeout_seconds: float = 60
     retry_max_attempts: int = 2
@@ -69,9 +69,9 @@ class CliSecurityScanner:
             (workspace / filename.name).write_text(artifact.content, encoding="utf-8")
             if artifact.language is ArtifactLanguage.PYTHON:
                 return (self._scan_bandit(workspace),)
-            # Terraform: run tfsec + Checkov + local tag-policy check (MA-402)
+            # Terraform: run Trivy + Checkov + local tag-policy check (MA-402)
             return (
-                self._scan_tfsec(workspace),
+                self._scan_trivy(workspace),
                 self._scan_checkov(workspace),
                 check_required_tags(artifact),
             )
@@ -83,11 +83,18 @@ class CliSecurityScanner:
             parser=_parse_bandit,
         )
 
-    def _scan_tfsec(self, workspace: Path) -> ScanReport:
+    def _scan_trivy(self, workspace: Path) -> ScanReport:
         return self._run_tool(
-            tool="tfsec",
-            arguments=("--format", "json", str(workspace)),
-            parser=_parse_tfsec,
+            tool="trivy",
+            arguments=(
+                "config",
+                "--skip-check-update",
+                "--format",
+                "json",
+                "--quiet",
+                str(workspace),
+            ),
+            parser=_parse_trivy_config,
         )
 
     def _scan_checkov(self, workspace: Path) -> ScanReport:
@@ -207,33 +214,40 @@ def _parse_bandit(payload: dict[str, Any]) -> tuple[SecurityFinding, ...]:
     )
 
 
-def _parse_tfsec(payload: dict[str, Any]) -> tuple[SecurityFinding, ...]:
-    results = payload.get("results", [])
+def _parse_trivy_config(payload: dict[str, Any]) -> tuple[SecurityFinding, ...]:
+    results = payload.get("Results", [])
     if not isinstance(results, list):
-        raise TypeError("results must be a list")
+        raise TypeError("Results must be a list")
     findings = []
-    for item in results:
-        if not isinstance(item, dict):
+    for result in results:
+        if not isinstance(result, dict):
             continue
-        location = item.get("location")
-        findings.append(
-            SecurityFinding(
-                tool="tfsec",
-                rule_id=str(item.get("long_id") or item.get("rule_id") or "TFSEC-UNKNOWN"),
-                severity=_severity(item.get("severity")),
-                message=str(
-                    item.get("description")
-                    or item.get("rule_description")
-                    or "tfsec reported a Terraform security issue."
-                ),
-                remediation=str(
-                    item.get("resolution")
-                    or "Resolve the tfsec finding before continuing to Docker validation."
-                ),
-                location=_tfsec_location(location),
-                evidence=_optional_text(item.get("expression")),
+        misconfigurations = result.get("Misconfigurations") or []
+        if not isinstance(misconfigurations, list):
+            raise TypeError("Misconfigurations must be a list")
+        for item in misconfigurations:
+            if not isinstance(item, dict):
+                continue
+            cause = item.get("CauseMetadata")
+            cause = cause if isinstance(cause, dict) else {}
+            findings.append(
+                SecurityFinding(
+                    tool="trivy",
+                    rule_id=str(item.get("ID") or "TRIVY-UNKNOWN"),
+                    severity=_severity(item.get("Severity")),
+                    message=str(
+                        item.get("Message")
+                        or item.get("Title")
+                        or "Trivy reported an IaC issue."
+                    ),
+                    remediation=str(
+                        item.get("Resolution")
+                        or "Resolve the Trivy finding before continuing to Docker validation."
+                    ),
+                    location=_line_location(result.get("Target"), cause.get("StartLine")),
+                    evidence=_optional_text(cause.get("Resource")),
+                )
             )
-        )
     return tuple(findings)
 
 
@@ -286,15 +300,6 @@ def _line_location(filename: object, line: object) -> str | None:
     except (TypeError, ValueError):
         line_number = None
     return f"{path}:{line_number}" if line_number else path
-
-
-def _tfsec_location(value: object) -> str | None:
-    if not isinstance(value, dict):
-        return None
-    start_line = value.get("start_line")
-    if start_line is None and isinstance(value.get("start"), dict):
-        start_line = value["start"].get("line")
-    return _line_location(value.get("filename"), start_line)
 
 
 def _optional_text(value: object) -> str | None:

@@ -149,7 +149,7 @@ class CheckovIntegrationTests(unittest.TestCase):
         scanner = CliSecurityScanner(timeout_seconds=60)
         reports = scanner.scan(artifact)
 
-        # We get two reports (tfsec + checkov); grab checkov's
+        # We get two reports (Trivy + Checkov); grab Checkov's
         checkov_reports = [r for r in reports if r.tool == "checkov"]
         self.assertTrue(
             checkov_reports,
@@ -166,23 +166,27 @@ class CheckovIntegrationTests(unittest.TestCase):
         )
 
 
-class TfsecIntegrationTests(unittest.TestCase):
-    """Run the real tfsec binary against the known-bad Terraform fixture.
+class TrivyIntegrationTests(unittest.TestCase):
+    """Run Trivy's IaC scanner against the known-bad Terraform fixture."""
 
-    tfsec is a Go binary — skip gracefully when not in PATH.
-    It is included in the API Docker image and intentionally optional on the host.
-    """
-
-    @unittest.skipIf(shutil.which("tfsec") is None, "tfsec not in PATH — skipping live test")
-    def test_tfsec_detects_security_issues_in_bad_storage(self) -> None:
-        """tfsec must report at least one finding for the bad_storage.tf fixture."""
-        with tempfile.TemporaryDirectory(prefix="tfsec-test-") as tmpdir:
+    @unittest.skipIf(shutil.which("trivy") is None, "trivy not in PATH — skipping live test")
+    def test_trivy_detects_security_issues_in_bad_storage(self) -> None:
+        """Trivy must report at least one finding for the bad_storage.tf fixture."""
+        with tempfile.TemporaryDirectory(prefix="trivy-test-") as tmpdir:
             import shutil as _shutil
 
             _shutil.copy(FIXTURES / "bad_storage.tf", Path(tmpdir) / "main.tf")
 
             result = subprocess.run(
-                [shutil.which("tfsec"), "--format", "json", tmpdir],
+                [
+                    shutil.which("trivy"),
+                    "config",
+                    "--skip-check-update",
+                    "--format",
+                    "json",
+                    "--quiet",
+                    tmpdir,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -190,11 +194,15 @@ class TfsecIntegrationTests(unittest.TestCase):
 
         stdout = result.stdout
         json_start = stdout.find("{")
-        self.assertGreater(json_start, -1, msg=f"No JSON from tfsec.\nstdout={stdout[:300]}")
+        self.assertGreater(json_start, -1, msg=f"No JSON from Trivy.\nstdout={stdout[:300]}")
         payload = json.loads(stdout[json_start:])
-        findings = payload.get("results", [])
+        findings = [
+            misconfiguration
+            for result in payload.get("Results", [])
+            for misconfiguration in result.get("Misconfigurations", [])
+        ]
 
         self.assertTrue(
             findings,
-            msg=f"Expected tfsec findings but got none.\npayload={payload}",
+            msg=f"Expected Trivy findings but got none.\npayload={payload}",
         )

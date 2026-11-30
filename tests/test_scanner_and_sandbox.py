@@ -86,14 +86,14 @@ class CliSecurityScannerTests(unittest.TestCase):
         self.assertTrue(reports[0].succeeded)
         self.assertEqual(len(calls), 2)
 
-    def test_terraform_runs_tfsec_and_checkov(self) -> None:
+    def test_terraform_runs_trivy_and_checkov(self) -> None:
         commands = []
 
         def runner(command, timeout):
             commands.append(command)
             executable = command[0]
-            if executable == "tfsec":
-                return subprocess.CompletedProcess(command, 0, '{"results": []}', "")
+            if executable == "trivy":
+                return subprocess.CompletedProcess(command, 0, '{"Results": []}', "")
             return subprocess.CompletedProcess(
                 command,
                 0,
@@ -113,9 +113,9 @@ class CliSecurityScannerTests(unittest.TestCase):
 
         reports = scanner.scan(artifact)
 
-        # Three reports: tfsec, checkov, and the local tag-policy check (MA-402).
-        self.assertEqual([report.tool for report in reports], ["tfsec", "checkov", "tag-policy"])
-        # tfsec and checkov both succeeded (mocked to return no findings).
+        # Three reports: Trivy, Checkov, and the local tag-policy check (MA-402).
+        self.assertEqual([report.tool for report in reports], ["trivy", "checkov", "tag-policy"])
+        # Trivy and Checkov both succeeded (mocked to return no findings).
         self.assertTrue(reports[0].succeeded)
         self.assertTrue(reports[1].succeeded)
         # tag-policy also succeeded (it ran), but it found a CRITICAL finding
@@ -127,7 +127,7 @@ class CliSecurityScannerTests(unittest.TestCase):
             "Expected a CRITICAL finding for the untagged azurerm_resource_group resource",
         )
         # Only the two CLI tools were actually invoked as subprocesses.
-        self.assertEqual([command[0] for command in commands], ["tfsec", "checkov"])
+        self.assertEqual([command[0] for command in commands], ["trivy", "checkov"])
 
 
 class DockerSandboxRunnerTests(unittest.TestCase):

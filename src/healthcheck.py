@@ -20,7 +20,7 @@ class HealthCheckResult:
     completion_tokens: int | None = None
 
 
-LOCAL_VALIDATION_TOOLS = ("bandit", "tfsec", "checkov", "docker")
+LOCAL_VALIDATION_TOOLS = ("bandit", "trivy", "checkov", "docker")
 
 
 def validate_configuration(settings: ApplicationSettings) -> HealthCheckResult:
@@ -79,7 +79,7 @@ def check_local_validation(
         )
     return HealthCheckResult(
         connected=True,
-        message="Local validation tools are ready: Bandit, tfsec, Checkov, and Docker.",
+        message="Local validation tools are ready: Bandit, Trivy, Checkov, and Docker.",
     )
 
 
@@ -96,7 +96,7 @@ def main() -> int:
     mode.add_argument(
         "--local",
         action="store_true",
-        help="Check Bandit, tfsec, Checkov, and Docker without contacting Azure.",
+        help="Check Bandit, Trivy, Checkov, and Docker without contacting Azure.",
     )
     arguments = parser.parse_args()
     try:

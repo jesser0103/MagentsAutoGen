@@ -2,15 +2,14 @@
 # MagentAutoGen — FastAPI Application Dockerfile
 # ============================================================
 # Multi-stage build:
-#   Stage 0 (tfsec)   — source the pinned infrastructure scanner binary.
+#   Stage 0 (Trivy)   — source the pinned infrastructure scanner binary.
 #   Stage 1 (builder) — install Python deps in an isolated layer.
 #   Stage 2 (runtime) — lean final image, non-root user, no build tools.
 # ============================================================
 
-# Keep the infrastructure scanner inside the container instead of requiring
-# every developer or deployment host to install it separately.
-ARG TFSEC_VERSION=1.28.14
-FROM ghcr.io/aquasecurity/tfsec:v${TFSEC_VERSION} AS tfsec
+# tfsec is retired; use its maintained successor, Trivy's Terraform scanner.
+ARG TRIVY_VERSION=0.76.2
+FROM aquasec/trivy:${TRIVY_VERSION} AS trivy
 
 # ---- Stage 1: dependency builder --------------------------------
 FROM python:3.12-slim AS builder
@@ -37,10 +36,17 @@ LABEL org.opencontainers.image.title="MagentAutoGen API" \
 RUN groupadd --gid 10001 appgroup \
  && useradd --uid 10001 --gid appgroup --shell /bin/false --no-create-home appuser
 
+# Pull fixed Debian compression libraries reported by Trivy for the slim base image.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
+ENV TRIVY_CACHE_DIR=/tmp/trivy-cache
+
 COPY --from=builder /install /usr/local
-COPY --from=tfsec /usr/bin/tfsec /usr/local/bin/tfsec
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 
 COPY src/        ./src/
 COPY config/     ./config/
@@ -48,9 +54,9 @@ COPY data/       ./data/
 COPY docs/       ./docs/
 COPY pyproject.toml .
 
-RUN tfsec --version \
- && mkdir -p data/checkpoints data/chroma data/runs \
- && chown -R appuser:appgroup /app
+RUN trivy --version \
+ && mkdir -p data/checkpoints data/chroma data/runs /tmp/trivy-cache \
+ && chown -R appuser:appgroup /app /tmp/trivy-cache
 
 USER appuser
 

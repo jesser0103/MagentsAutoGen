@@ -96,7 +96,7 @@ class FakePolicyGuard:
 class FakeScanner:
     def scan(self, artifact: GeneratedArtifact):
         from src.workflow.models import ScanReport
-        return (ScanReport(tool="tfsec", succeeded=True, findings=()),)
+        return (ScanReport(tool="trivy", succeeded=True, findings=()),)
 
 
 class FakeSandbox:
